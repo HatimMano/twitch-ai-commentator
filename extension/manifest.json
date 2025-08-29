@@ -1,0 +1,30 @@
+{
+  "name": "AI Esports Commentator",
+  "version": "1.0.0",
+  "description": "Get real-time AI-powered esports commentary while watching streams",
+  "author": "Your Name",
+  "views": {
+    "video_overlay": {
+      "viewer_url": "video_overlay.html",
+      "can_link_external_content": true
+    }
+  },
+  "configuration_views": {
+    "config": {
+      "viewer_url": "config.html",
+      "can_link_external_content": false
+    }
+  },
+  "capabilities": {
+    "configuration_support": "optional",
+    "tooltip_support": "supported"
+  },
+  "whitelisted_config_urls": [
+    "http://localhost:3000/"
+  ],
+  "whitelisted_panel_urls": [
+    "http://localhost:3000/"
+  ],
+  "request_identities": false,
+  "state": "Testing"
+}

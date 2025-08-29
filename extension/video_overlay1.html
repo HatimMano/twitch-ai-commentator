@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Esports Commentator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: transparent;
+        }
+
+        /* Container principal */
+        .comment-container {
+            position: fixed;
+            top: 80px;
+            right: 20px;
+            width: 350px;
+            z-index: 1000;
+        }
+
+        /* Bouton d'activation */
+        .toggle-button {
+            position: absolute;
+            top: -40px;
+            right: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+            transition: all 0.3s ease;
+        }
+
+        .toggle-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+
+        .toggle-button.active {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+
+        /* Carte de commentaire */
+        .comment-card {
+            background: rgba(17, 17, 17, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 12px;
+            transform: translateX(400px);
+            animation: slideIn 0.5s forwards;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+        }
+
+        @keyframes slideIn {
+            to {
+                transform: translateX(0);
+            }
+        }
+
+        .comment-card.fade-out {
+            animation: fadeOut 0.5s forwards;
+        }
+
+        @keyframes fadeOut {
+            to {
+                opacity: 0;
+                transform: translateX(400px);
+            }
+        }
+
+        /* Header du commentaire */
+        .comment-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .ai-badge {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .timestamp {
+            margin-left: auto;
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 12px;
+        }
+
+        /* Contenu du commentaire */
+        .comment-text {
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 14px;
+            line-height: 1.6;
+            margin-bottom: 8px;
+        }
+
+        /* Animation de chargement */
+        .loading {
+            display: none;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 13px;
+            text-align: center;
+            padding: 10px;
+        }
+
+        .loading.active {
+            display: block;
+        }
+
+        .loading-dots {
+            display: inline-block;
+            animation: dots 1.5s infinite;
+        }
+
+        @keyframes dots {
+            0%, 20% { content: '.'; }
+            40% { content: '..'; }
+            60%, 100% { content: '...'; }
+        }
+
+        /* Indicateur de statut */
+        .status-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 6px;
+            animation: pulse 2s infinite;
+        }
+
+        .status-indicator.active {
+            background: #10b981;
+        }
+
+        .status-indicator.inactive {
+            background: #ef4444;
+            animation: none;
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+            }
+            70% {
+                box-shadow: 0 0 0 10px rgba(16, 185, 129, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+            }
+        }
+
+        /* Mode minimal */
+        .minimal-mode {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(17, 17, 17, 0.9);
+            padding: 8px 12px;
+            border-radius: 8px;
+            color: white;
+            font-size: 12px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="comment-container">
+        <button class="toggle-button" id="toggleBtn">
+            <span class="status-indicator inactive"></span>
+            <span>AI Commentator</span>
+        </button>
+        
+        <div id="commentsArea"></div>
+        
+        <div class="loading" id="loadingIndicator">
+            Analyse en cours<span class="loading-dots">...</span>
+        </div>
+    </div>
+
+    <script src="https://extension-files.twitch.tv/helper/v1/twitch-ext.min.js"></script>
+    <script>
+        // Configuration
+        const BACKEND_URL = 'http://localhost:3000';
+        const COMMENT_INTERVAL = 30000; // 30 secondes entre chaque commentaire
+        const COMMENT_DISPLAY_TIME = 15000; // 15 secondes d'affichage
+
+        // État de l'extension
+        let isActive = false;
+        let intervalId = null;
+        let streamerName = '';
+        let gameName = '';
+
+        // Initialisation Twitch Extension
+        window.Twitch.ext.onAuthorized((auth) => {
+            console.log('Extension authorized:', auth);
+            // Récupérer les infos du stream via l'API Twitch
+            fetchStreamContext();
+        });
+
+        // Toggle activation
+        document.getElementById('toggleBtn').addEventListener('click', () => {
+            isActive = !isActive;
+            updateToggleButton();
+            
+            if (isActive) {
+                startCommentGeneration();
+            } else {
+                stopCommentGeneration();
+            }
+        });
+
+        function updateToggleButton() {
+            const btn = document.getElementById('toggleBtn');
+            const indicator = btn.querySelector('.status-indicator');
+            
+            if (isActive) {
+                btn.classList.add('active');
+                indicator.classList.remove('inactive');
+                indicator.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+                indicator.classList.remove('active');
+                indicator.classList.add('inactive');
+            }
+        }
+
+        // Récupérer le contexte du stream
+        async function fetchStreamContext() {
+            // Dans une vraie extension, tu utiliserais l'API Twitch
+            // Pour le MVP, on simule avec des données
+            streamerName = 'TestStreamer';
+            gameName = 'League of Legends';
+            
+            // Tu peux aussi récupérer via window.Twitch.ext.configuration
+            // ou faire un appel à l'API Twitch avec le channelId
+        }
+
+        // Démarrer la génération de commentaires
+        function startCommentGeneration() {
+            // Générer un commentaire immédiatement
+            generateComment();
+            
+            // Puis toutes les X secondes
+            intervalId = setInterval(generateComment, COMMENT_INTERVAL);
+        }
+
+        // Arrêter la génération
+        function stopCommentGeneration() {
+            if (intervalId) {
+                clearInterval(intervalId);
+                intervalId = null;
+            }
+        }
+
+        // Générer un commentaire
+        async function generateComment() {
+            const loadingIndicator = document.getElementById('loadingIndicator');
+            loadingIndicator.classList.add('active');
+
+            try {
+                // Préparer les données du contexte
+                const contextData = {
+                    streamerName: streamerName || 'Unknown',
+                    gameName: gameName || 'Unknown Game',
+                    streamTitle: document.title || 'Live Stream',
+                    viewerCount: Math.floor(Math.random() * 10000), // Simulé pour le MVP
+                    timestamp: new Date().toISOString()
+                };
+
+                // Appel au backend
+                const response = await fetch(`${BACKEND_URL}/api/analyze-stream`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(contextData)
+                });
+
+                const data = await response.json();
+                
+                if (data.success || data.comment) {
+                    displayComment(data.comment);
+                }
+            } catch (error) {
+                console.error('Error generating comment:', error);
+                // En cas d'erreur, utiliser le mode simulation
+                try {
+                    const simResponse = await fetch(`${BACKEND_URL}/api/simulate-comment`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            gameName: gameName,
+                            streamerName: streamerName
+                        })
+                    });
+                    const simData = await simResponse.json();
+                    displayComment(simData.comment);
+                } catch (simError) {
+                    console.error('Simulation also failed:', simError);
+                    displayComment("Le gameplay est impressionnant aujourd'hui!");
+                }
+            } finally {
+                loadingIndicator.classList.remove('active');
+            }
+        }
+
+        // Afficher un commentaire
+        function displayComment(text) {
+            const commentsArea = document.getElementById('commentsArea');
+            
+            // Créer la carte de commentaire
+            const commentCard = document.createElement('div');
+            commentCard.className = 'comment-card';
+            
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('fr-FR', { 
+                hour: '2-digit', 
+                minute: '2-digit' 
+            });
+            
+            commentCard.innerHTML = `
+                <div class="comment-header">
+                    <span class="ai-badge">AI Insight</span>
+                    <span class="timestamp">${timeStr}</span>
+                </div>
+                <div class="comment-text">${text}</div>
+            `;
+            
+            // Ajouter au DOM
+            commentsArea.insertBefore(commentCard, commentsArea.firstChild);
+            
+            // Limiter à 3 commentaires visibles
+            const allCards = commentsArea.querySelectorAll('.comment-card');
+            if (allCards.length > 3) {
+                const oldestCard = allCards[allCards.length - 1];
+                oldestCard.classList.add('fade-out');
+                setTimeout(() => oldestCard.remove(), 500);
+            }
+            
+            // Auto-suppression après X secondes
+            setTimeout(() => {
+                if (commentCard.parentNode) {
+                    commentCard.classList.add('fade-out');
+                    setTimeout(() => commentCard.remove(), 500);
+                }
+            }, COMMENT_DISPLAY_TIME);
+        }
+
+        // Test de connexion au backend au chargement
+        window.addEventListener('load', async () => {
+            try {
+                const response = await fetch(`${BACKEND_URL}/api/health`);
+                const data = await response.json();
+                console.log('Backend status:', data);
+            } catch (error) {
+                console.error('Backend not reachable:', error);
+                console.log('Running in offline mode');
+            }
+        });
+    </script>
+</body>
+</html>
